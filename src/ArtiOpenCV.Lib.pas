@@ -119,8 +119,10 @@ begin
   if not FileExists(FileName) then
     raise EOpenCV.CreateFmt('OpenCV is not there: %s. Arti Studio puts it next to the program when it builds it, ' +
       'and so does "arti bundle <program>".', [FileName]);
-  { C divides by zero without an error, and Pascal does not. The functions of the library see to that themselves. }
-  Mask := SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
+  { C divides by zero without an error, and Pascal does not. The functions of the library see to that themselves.
+    What SetExceptionMask returns is not what was set before on a Mac with Apple Silicon. }
+  Mask := GetExceptionMask;
+  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
   {$ifdef MSWINDOWS}
   Handle := LoadLibrary(UTF8Decode(FileName));
   {$else}

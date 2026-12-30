@@ -51,27 +51,11 @@ class FloatErrors {
  public:
   FloatErrors(const FloatErrors &) = delete;
   FloatErrors &operator=(const FloatErrors &) = delete;
-#ifdef __aarch64__
-  /* Directly, because fesetenv of macOS does not turn the errors on again. */
-  FloatErrors() {
-    __asm__ volatile("mrs %0, fpcr" : "=r"(control));
-    __asm__ volatile("mrs %0, fpsr" : "=r"(status));
-    __asm__ volatile("msr fpcr, %0" : : "r"(control & ~UINT64_C(0x9f00)));
-  }
-  ~FloatErrors() {
-    __asm__ volatile("msr fpsr, %0" : : "r"(status));
-    __asm__ volatile("msr fpcr, %0" : : "r"(control));
-  }
-
- private:
-  uint64_t control, status;
-#else
   FloatErrors() { std::feholdexcept(&environment); }
   ~FloatErrors() { std::fesetenv(&environment); }
 
  private:
   std::fenv_t environment;
-#endif
 };
 
 template <typename Result, typename Work>
