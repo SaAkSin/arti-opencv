@@ -1,0 +1,168 @@
+name: Libraries
+# Builds OpenCV for the four platforms and tests the package with it on each. On main it then makes the release with the
+# libraries, when there is none yet with this name. It never changes a release.
+on:
+  push:
+    paths:
+      - src/**
+      - tests/**
+      - scripts/**
+      - native/**
+      - .github/workflows/libraries.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: libraries-${{ github.ref }}
+
+env:
+  FPC_VERSION: 3.2.4
+
+jobs:
+  linux64:
+    runs-on: ubuntu-24.04
+    # Its glibc 2.28 is the oldest that the libraries need.
+    container: almalinux:8
+    timeout-minutes: 60
+    steps:
+      - name: Tools
+        run: |
+          dnf -y -q install dnf-plugins-core
+          dnf config-manager --set-enabled powertools
+          dnf -y -q install gcc-toolset-13-gcc-c++ gcc-toolset-13-libstdc++-devel libstdc++-static make cmake python3 git \
+            diffutils binutils findutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scl enable gcc-toolset-13 'scripts/build-opencv.sh linux64'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux64
+          path: |
+            build/opencv/linux64.tar.gz
+            build/opencv/linux64.hash
+
+  win64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-x86-64-posix cmake
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/build-opencv.sh win64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win64
+          path: |
+            build/opencv/win64.tar.gz
+            build/opencv/win64.hash
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            runner: macos-15
+          - platform: macos-x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/build-opencv.sh ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            build/opencv/${{ matrix.platform }}.tar.gz
+            build/opencv/${{ matrix.platform }}.hash
+      - name: Free Pascal
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/fpc.dmg" \
+            "https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/$FPC_VERSION/fpc-$FPC_VERSION.intelarm64-macosx.dmg"
+          echo "e71fa1d8cd9894299793dac0e15510ae000441501930b57458fdbddb5ff86e05  $RUNNER_TEMP/fpc.dmg" | shasum -a 256 -c -
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/image" "$RUNNER_TEMP/fpc.dmg"
+          sudo installer -pkg "$RUNNER_TEMP/image/fpc-$FPC_VERSION-intelarm64-macosx.pkg" -target /
+      - name: Tests
+        run: |
+          export FPCFLAGS="-XR$(xcrun --show-sdk-path)"
+          tests/run-images.sh
+
+  test-linux64:
+    needs: linux64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux64
+          path: build/opencv
+      - name: Free Pascal
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/fpc.deb" \
+            "https://downloads.freepascal.org/fpc/dist/$FPC_VERSION/x86_64-linux/fpc_$FPC_VERSION-1_amd64.deb"
+          echo "0fb4300def123538267b608f45318ce9cfb43bfa963ca25bd80a0d27e7088e28  $RUNNER_TEMP/fpc.deb" | sha256sum -c -
+          sudo apt-get install -y -q "$RUNNER_TEMP/fpc.deb"
+      - name: Tests
+        run: |
+          mkdir build/opencv/linux64
+          tar xzf build/opencv/linux64.tar.gz -C build/opencv/linux64
+          ! readelf -d build/opencv/linux64/*.so | grep -E 'RPATH|RUNPATH'
+          objdump -T build/opencv/linux64/*.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+          tests/run-images.sh
+
+  test-win64:
+    needs: win64
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win64
+          path: build/opencv
+      - name: Free Pascal
+        run: |
+          curl -fsSL --retry 3 -o fpc.exe \
+            "https://downloads.sourceforge.net/project/freepascal/Win32/$FPC_VERSION/fpc-$FPC_VERSION.win32.and.win64.exe"
+          echo "9942a8e709704e0f0ab78818d13fe6d6191b49c2244fecab1666556dedf00332  fpc.exe" | sha256sum -c -
+          MSYS2_ARG_CONV_EXCL='*' ./fpc.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART '/DIR=C:\fpc'
+          ls /c/fpc/bin
+      - name: Tests
+        run: |
+          mkdir build/opencv/win64
+          tar xzf build/opencv/win64.tar.gz -C build/opencv/win64
+          export FPC=/c/fpc/bin/i386-win32/fpc.exe FPCFLAGS="-Px86_64 -Twin64"
+          tests/run-images.sh
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [macos, test-linux64, test-win64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: build/artifacts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-opencv.sh build/artifacts

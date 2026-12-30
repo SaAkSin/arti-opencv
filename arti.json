@@ -1,0 +1,17 @@
+{
+  "name": "saaksin/arti-opencv",
+  "license": "MIT",
+  "platforms": [
+    "macos",
+    "linux64",
+    "win64"
+  ],
+  "compiler": "3.2.4",
+  "studio": "0.2.2",
+  "units": [
+    "src"
+  ],
+  "packages": [
+    "packages/ArtiOpenCVComponents.dpk"
+  ]
+}

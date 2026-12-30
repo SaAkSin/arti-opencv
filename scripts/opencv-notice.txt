@@ -1,0 +1,12 @@
+This program uses OpenCV (https://opencv.org) under the Apache License 2.0. The full text is in LICENSE-OpenCV.txt.
+
+The library artiopencv contains the modules core, imgproc, geometry, features, flann and objdetect of OpenCV @VERSION@,
+commit @COMMIT@ of https://github.com/opencv/opencv, without changes, and behind them the C
+interface in native/ of https://github.com/SaAkSin/arti-opencv, which is under the MIT License (C) 2026 ARTGRAMMER. It
+was built by scripts/build-opencv.sh of that repository.
+
+It also contains zlib (C) 1995-2026 Jean-loup Gailly and Mark Adler, and parts with licenses of their own, which are all in
+THIRD-PARTY.txt. Nothing in it is under the GPL, and the algorithms that OpenCV calls not free are not in it. The files for
+Linux and Windows contain the C++ library of GCC under the GCC Runtime Library Exception.
+
+The copyright of OpenCV:

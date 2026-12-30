@@ -1,0 +1,16 @@
+package ArtiOpenCVComponents;
+
+{$DESCRIPTION 'Arti OpenCV: filters for pictures, and the detection of QR codes in them'}
+
+requires
+  rtl,
+  vcl,
+  designide;
+
+contains
+  OpenCVReg in '../design/OpenCVReg.pas',
+  ArtiOpenCV.Components in '../src/ArtiOpenCV.Components.pas',
+  ArtiOpenCV.Images in '../src/ArtiOpenCV.Images.pas',
+  ArtiOpenCV.Lib in '../src/ArtiOpenCV.Lib.pas';
+
+end.
