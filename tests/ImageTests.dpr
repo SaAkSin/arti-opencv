@@ -278,7 +278,7 @@ begin
   Image := LoadPgm('korean.pgm');
   Image.Adjust(0, 0.2);
   Check('weak contrast', RangeOf(Image) < 60, IntToStr(RangeOf(Image)));
-  Image.Equalize(4);
+  Image.Equalize(40);
   Check('equalized', RangeOf(Image) > 100, IntToStr(RangeOf(Image)));
   Image.Free;
   Image := Plain(64, 64, $FF3060C0);

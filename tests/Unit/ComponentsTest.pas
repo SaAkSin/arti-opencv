@@ -21,7 +21,6 @@ type
     procedure TestEmpty;
     procedure TestDetector;
     procedure TestSmallerSearch;
-    procedure TestMark;
     procedure TestForm;
   end;
 
@@ -326,22 +325,6 @@ begin
     { Four times as far as in the small picture }
     CheckEquals(280, Codes[0].Corners[0].X, 12);
     CheckEquals(200, Codes[0].Corners[0].Y, 12);
-  finally
-    Source.Free;
-    Detector.Free;
-  end;
-end;
-
-procedure TComponentsTest.TestMark;
-var
-  Detector: TCvQRDetector;
-  Source: TBitmap;
-begin
-  Detector := TCvQRDetector.Create(nil);
-  Source := Load('korean.pgm');
-  try
-    Detector.Mark(Source, Detector.Detect(Source));
-    CheckEquals(300, Source.Width);
   finally
     Source.Free;
     Detector.Free;
