@@ -3,7 +3,8 @@ unit ComponentsTest;
 interface
 
 uses
-  SysUtils, Types, Classes, TestFramework, Vcl.Graphics, ArtiOpenCV.Lib, ArtiOpenCV.Images, ArtiOpenCV.Components;
+  SysUtils, Types, Classes, TestFramework, Vcl.Graphics, Vcl.Imaging.pngimage,
+  ArtiOpenCV.Lib, ArtiOpenCV.Images, ArtiOpenCV.Components;
 
 type
   TComponentsTest = class(TTestCase)
@@ -203,6 +204,7 @@ end;
 
 procedure TComponentsTest.TestAlpha;
 var
+  Png: TPngImage;
   Filter: TCvFilter;
   Source, Target: TBitmap;
 begin
@@ -228,6 +230,17 @@ begin
     Source := Plain($80402010, afPremultiplied);
     Target := Filter.Apply(Source);
     Source.Free;
+    Check(Target.AlphaFormat = afDefined);
+    CheckEquals($80804020, Pixel(Target, 5, 5));
+    Target.Free;
+
+    { A file keeps its alpha too. }
+    Source := Plain($80804020, afDefined);
+    Png := TPngImage.Create;
+    Png.Assign(Source);
+    Source.Free;
+    Target := Filter.Apply(Png);
+    Png.Free;
     Check(Target.AlphaFormat = afDefined);
     CheckEquals($80804020, Pixel(Target, 5, 5));
     Target.Free;

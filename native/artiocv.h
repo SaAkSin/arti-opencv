@@ -22,7 +22,8 @@
 extern "C" {
 #endif
 
-/* The order of the bytes of a pixel. Alpha is not premultiplied. The fourth byte of BGRX is ignored, and written as 255. */
+/* The order of the bytes of a pixel. Alpha is not premultiplied. The fourth byte of BGRX is ignored, and written
+   as 255. */
 enum { ARTIOCV_FORMAT_GRAY = 1, ARTIOCV_FORMAT_BGR = 3, ARTIOCV_FORMAT_BGRA = 4, ARTIOCV_FORMAT_BGRX = 5 };
 enum { ARTIOCV_BLUR_BOX = 0, ARTIOCV_BLUR_GAUSSIAN = 1, ARTIOCV_BLUR_MEDIAN = 2, ARTIOCV_BLUR_KEEP_EDGES = 3 };
 enum { ARTIOCV_ERODE = 0, ARTIOCV_DILATE = 1, ARTIOCV_OPEN = 2, ARTIOCV_CLOSE = 3 };
@@ -75,8 +76,9 @@ ARTIOCV_API void artiocv_codes_free(artiocv_codes *codes);
 ARTIOCV_API int artiocv_codes_count(const artiocv_codes *codes);
 /* x and y of the four corners, which start with the upper left one of the code and go clockwise */
 ARTIOCV_API int artiocv_codes_corners(const artiocv_codes *codes, int index, float *corners);
-/* The bytes belong to the codes. They are UTF-8, or Shift JIS when the encoding is 20. No bytes: it cannot be read. */
-ARTIOCV_API const char *artiocv_codes_text(const artiocv_codes *codes, int index, int *size, int *encoding);
+/* The bytes belong to the codes. Codes with Japanese may have Shift JIS, and utf8 is 0 then. No bytes: it cannot be
+   read. */
+ARTIOCV_API const char *artiocv_codes_text(const artiocv_codes *codes, int index, int *size, int *utf8);
 
 #ifdef __cplusplus
 }

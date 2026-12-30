@@ -1,6 +1,7 @@
 /* See artiocv.h. */
 #include "artiocv.h"
 
+#include <algorithm>
 #include <cfenv>
 #include <cmath>
 #include <exception>
@@ -22,9 +23,11 @@ struct artiocv_image {
 };
 
 struct artiocv_codes {
-  std::vector<cv::Point2f> corners;
-  std::vector<std::string> texts;
-  std::vector<int> encodings;
+  struct Code {
+    std::vector<cv::Point2f> corners;
+    std::string text;
+  };
+  std::vector<Code> all;
 };
 
 namespace {
@@ -46,13 +49,29 @@ void prepare() {
 /* A division by zero raises an exception in Pascal, which C++ does not expect. Afterwards all is as it was. */
 class FloatErrors {
  public:
-  FloatErrors() { std::feholdexcept(&environment); }
-  ~FloatErrors() { std::fesetenv(&environment); }
   FloatErrors(const FloatErrors &) = delete;
   FloatErrors &operator=(const FloatErrors &) = delete;
+#ifdef __aarch64__
+  /* Directly, because fesetenv of macOS does not turn the errors on again. */
+  FloatErrors() {
+    __asm__ volatile("mrs %0, fpcr" : "=r"(control));
+    __asm__ volatile("mrs %0, fpsr" : "=r"(status));
+    __asm__ volatile("msr fpcr, %0" : : "r"(control & ~UINT64_C(0x9f00)));
+  }
+  ~FloatErrors() {
+    __asm__ volatile("msr fpsr, %0" : : "r"(status));
+    __asm__ volatile("msr fpcr, %0" : : "r"(control));
+  }
+
+ private:
+  uint64_t control, status;
+#else
+  FloatErrors() { std::feholdexcept(&environment); }
+  ~FloatErrors() { std::fesetenv(&environment); }
 
  private:
   std::fenv_t environment;
+#endif
 };
 
 template <typename Result, typename Work>
@@ -88,6 +107,16 @@ void need_image(const artiocv_image *image) { need(image && !image->color.empty(
 int size_of(int radius) {
   need(radius >= 1 && radius <= 1000, "The radius has to be from 1 to 1000.");
   return 2 * radius + 1;
+}
+
+int channels_of(int format) {
+  switch (format) {
+    case ARTIOCV_FORMAT_GRAY: return 1;
+    case ARTIOCV_FORMAT_BGR: return 3;
+    case ARTIOCV_FORMAT_BGRA:
+    case ARTIOCV_FORMAT_BGRX: return 4;
+    default: throw std::invalid_argument("The format of the pixels is not known.");
+  }
 }
 
 cv::Mat gray_of(const artiocv_image &image) {
@@ -131,6 +160,70 @@ void mix(artiocv_image &image, Filter filter) {
   alpha.convertTo(image.alpha, CV_8U, 255);
 }
 
+using Code = artiocv_codes::Code;
+
+template <typename Detector>
+std::vector<Code> find_with(const Detector &detector, const cv::Mat &gray) {
+  std::vector<cv::Point2f> corners;
+  std::vector<std::string> texts;
+  std::vector<Code> codes;
+  if (!detector.detectMulti(gray, corners)) return codes;
+  detector.decodeMulti(gray, corners, texts);
+  texts.resize(corners.size() / 4);
+  for (size_t i = 0; i < texts.size(); i++)
+    codes.push_back({{corners.begin() + 4 * i, corners.begin() + 4 * i + 4}, texts[i]});
+  return codes;
+}
+
+/* Looks at a code alone and in other sizes. Many that are small or blurred can be read then. */
+template <typename Detector>
+bool read_closer(const Detector &detector, const cv::Mat &gray, Code &code) {
+  float left = code.corners[0].x, right = left, top = code.corners[0].y, bottom = top;
+  for (const cv::Point2f &corner : code.corners) {
+    left = std::min(left, corner.x);
+    right = std::max(right, corner.x);
+    top = std::min(top, corner.y);
+    bottom = std::max(bottom, corner.y);
+  }
+  const float margin = std::max(right - left, bottom - top) / 4 + 4;
+  const cv::Rect part = cv::Rect(cvFloor(left - margin), cvFloor(top - margin), cvCeil(right - left + 2 * margin),
+                                 cvCeil(bottom - top + 2 * margin)) &
+                        cv::Rect(0, 0, gray.cols, gray.rows);
+  const int longest = std::max(part.width, part.height);
+  for (const double factor : {2.0, 1.0, 3.0, 0.5}) {
+    if (longest * factor > 2000 || std::min(part.width, part.height) * factor < 20) continue;
+    cv::Mat resized;
+    cv::resize(gray(part), resized, cv::Size(), factor, factor, factor < 1 ? cv::INTER_AREA : cv::INTER_CUBIC);
+    for (const Code &found : find_with(detector, resized)) {
+      if (found.text.empty()) continue;
+      code = found;
+      for (cv::Point2f &corner : code.corners)
+        corner = corner / factor + cv::Point2f(static_cast<float>(part.x), static_cast<float>(part.y));
+      return true;
+    }
+  }
+  return false;
+}
+
+bool same_place(const Code &a, const Code &b) {
+  const cv::Point2f way = (a.corners[0] + a.corners[2] - b.corners[0] - b.corners[2]) / 2;
+  const cv::Point2f size = a.corners[2] - a.corners[0];
+  return std::hypot(way.x, way.y) < std::hypot(size.x, size.y) / 4;
+}
+
+bool is_utf8(const std::string &text) {
+  size_t i = 0;
+  while (i < text.size()) {
+    const unsigned char first = text[i++];
+    int more = first < 0x80 ? 0 : first >= 0xC2 && first < 0xE0 ? 1 : first >> 4 == 0xE ? 2 :
+               first >> 3 == 0x1E ? 3 : -1;
+    if (more < 0) return false;
+    for (; more > 0; more--)
+      if (i >= text.size() || (static_cast<unsigned char>(text[i++]) & 0xC0) != 0x80) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int artiocv_interface(void) { return ARTIOCV_INTERFACE; }
@@ -146,9 +239,7 @@ const char *artiocv_last_error(void) { return last_error.c_str(); }
 artiocv_image *artiocv_image_load(const uint8_t *pixels, int width, int height, int64_t stride, int format) {
   return guarded(static_cast<artiocv_image *>(nullptr), [&] {
     need(pixels && width > 0 && height > 0, "The image is empty.");
-    need(format == ARTIOCV_FORMAT_GRAY || format == ARTIOCV_FORMAT_BGR || format == ARTIOCV_FORMAT_BGRA || format == ARTIOCV_FORMAT_BGRX,
-         "The format of the pixels is not known.");
-    const int channels = format == ARTIOCV_FORMAT_BGRX ? 4 : format;
+    const int channels = channels_of(format);
     need(stride >= static_cast<int64_t>(width) * channels, "The rows overlap.");
     const cv::Mat source(height, width, CV_8UC(channels), const_cast<uint8_t *>(pixels), static_cast<size_t>(stride));
     auto image = std::make_unique<artiocv_image>();
@@ -186,9 +277,7 @@ int artiocv_image_store(const artiocv_image *image, uint8_t *pixels, int64_t str
   return run([&] {
     need_image(image);
     need(pixels != nullptr, "There is no place for the pixels.");
-    need(format == ARTIOCV_FORMAT_GRAY || format == ARTIOCV_FORMAT_BGR || format == ARTIOCV_FORMAT_BGRA || format == ARTIOCV_FORMAT_BGRX,
-         "The format of the pixels is not known.");
-    const int channels = format == ARTIOCV_FORMAT_BGRX ? 4 : format;
+    const int channels = channels_of(format);
     const cv::Mat &color = image->color;
     need(stride >= static_cast<int64_t>(color.cols) * channels, "The rows overlap.");
     cv::Mat target(color.rows, color.cols, CV_8UC(channels), pixels, static_cast<size_t>(stride));
@@ -387,38 +476,38 @@ int artiocv_crop(artiocv_image *image, int x, int y, int width, int height) {
 artiocv_codes *artiocv_qr_find(const artiocv_image *image) {
   return guarded(static_cast<artiocv_codes *>(nullptr), [&] {
     need_image(image);
-    auto codes = std::make_unique<artiocv_codes>();
-    cv::QRCodeDetector detector;
     const cv::Mat gray = gray_of(*image);
-    if (detector.detectMulti(gray, codes->corners)) {
-      detector.decodeMulti(gray, codes->corners, codes->texts);
-      const size_t count = codes->corners.size() / 4;
-      codes->texts.resize(count);
-      for (size_t i = 0; i < count; i++)
-        codes->encodings.push_back(codes->texts[i].empty() ? 0 : static_cast<int>(detector.getEncoding(static_cast<int>(i))));
-    } else {
-      codes->corners.clear();
+    /* The one with the markers finds many more codes. Each reads some that the other cannot read. */
+    const cv::QRCodeDetectorAruco finder;
+    const cv::QRCodeDetector other;
+    auto codes = std::make_unique<artiocv_codes>();
+    for (Code &code : find_with(finder, gray)) {
+      if (code.text.empty() && !read_closer(finder, gray, code)) read_closer(other, gray, code);
+      bool known = false;
+      for (const Code &before : codes->all) known = known || (before.text == code.text && same_place(before, code));
+      if (!known) codes->all.push_back(code);
     }
     return codes.release();
   });
 }
 
 void artiocv_codes_free(artiocv_codes *codes) { delete codes; }
-int artiocv_codes_count(const artiocv_codes *codes) { return codes ? static_cast<int>(codes->texts.size()) : 0; }
+int artiocv_codes_count(const artiocv_codes *codes) { return codes ? static_cast<int>(codes->all.size()) : 0; }
 
 int artiocv_codes_corners(const artiocv_codes *codes, int index, float *corners) {
   return run([&] {
     need(corners && index >= 0 && index < artiocv_codes_count(codes), "There is no such code.");
-    for (int i = 0; i < 4; i++) {
-      corners[2 * i] = codes->corners[4 * index + i].x;
-      corners[2 * i + 1] = codes->corners[4 * index + i].y;
+    for (const cv::Point2f &corner : codes->all[index].corners) {
+      *corners++ = corner.x;
+      *corners++ = corner.y;
     }
   });
 }
 
-const char *artiocv_codes_text(const artiocv_codes *codes, int index, int *size, int *encoding) {
+const char *artiocv_codes_text(const artiocv_codes *codes, int index, int *size, int *utf8) {
   if (index < 0 || index >= artiocv_codes_count(codes)) return nullptr;
-  if (size) *size = static_cast<int>(codes->texts[index].size());
-  if (encoding) *encoding = codes->encodings[index];
-  return codes->texts[index].data();
+  const std::string &text = codes->all[index].text;
+  if (size) *size = static_cast<int>(text.size());
+  if (utf8) *utf8 = is_utf8(text);
+  return text.data();
 }

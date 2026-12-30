@@ -105,14 +105,14 @@ type
     property MarkWidth: Integer read FMarkWidth write SetMarkWidth default 3;
   end;
 
-{ Copies the pixels. The caller frees the result. }
+{ Copies the pixels. The caller frees the result. What is no bitmap or picture file gets a white background. }
 function ImageOf(Source: TGraphic): TCvImage;
 function BitmapOf(Image: TCvImage): TBitmap;
 
 implementation
 
 uses
-  Math, ArtiOpenCV.Lib;
+  Math, Vcl.Imaging.Files, ArtiOpenCV.Lib;
 
 { Takes the alpha out of premultiplied colors }
 procedure Divide(var Pixels: TBytes);
@@ -140,9 +140,21 @@ begin
   { A copy, because reading the pixels of the source would count as a change of it }
   Bitmap := TBitmap.Create;
   try
-    Bitmap.Assign(Source);
+    if Source is TBitmap then
+      Bitmap.Assign(Source)
+    else if Source is TFileGraphic then
+      { Drawing it would lose the alpha. }
+      TFileGraphic(Source).AssignTo(Bitmap)
+    else
+    begin
+      Bitmap.PixelFormat := pf24bit;
+      Bitmap.SetSize(Source.Width, Source.Height);
+      Bitmap.Canvas.Brush.Color := clWhite;
+      Bitmap.Canvas.FillRect(Rect(0, 0, Bitmap.Width, Bitmap.Height));
+      Bitmap.Canvas.Draw(0, 0, Source);
+    end;
     Bitmap.PixelFormat := pf32bit;
-    if (Source is TBitmap) and (Bitmap.AlphaFormat = afIgnored) then
+    if Bitmap.AlphaFormat = afIgnored then
       Format := cpBGRX
     else
       Format := cpBGRA;

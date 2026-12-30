@@ -56,7 +56,7 @@ var
   artiocv_codes_free: procedure(Codes: Pointer); cdecl;
   artiocv_codes_count: function(Codes: Pointer): Integer; cdecl;
   artiocv_codes_corners: function(Codes: Pointer; Index: Integer; Corners: PSingle): Integer; cdecl;
-  artiocv_codes_text: function(Codes: Pointer; Index: Integer; out Size, Encoding: Integer): PAnsiChar; cdecl;
+  artiocv_codes_text: function(Codes: Pointer; Index: Integer; out Size, Utf8: Integer): PAnsiChar; cdecl;
 
 { Opens the library, or raises EOpenCV with what to do. }
 procedure NeedOpenCV;

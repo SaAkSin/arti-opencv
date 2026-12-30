@@ -42,7 +42,6 @@ type
     function GetHeight: Integer;
     function GetIsGray: Boolean;
     function GetHasAlpha: Boolean;
-    constructor CreateHandle(AHandle: Pointer);
   public
     { Copies the pixels. The upper row is first. Stride is the distance of the rows in bytes, 0 when there is no gap. }
     constructor Create(Pixels: Pointer; AWidth, AHeight: Integer; Format: TCvPixels; Stride: NativeInt = 0);
@@ -92,10 +91,9 @@ uses
   Math;
 
 const
-  Formats: array[TCvPixels] of Integer = (ARTIOCV_FORMAT_GRAY, ARTIOCV_FORMAT_BGR, ARTIOCV_FORMAT_BGRA, ARTIOCV_FORMAT_BGRX);
+  Formats: array[TCvPixels] of Integer = (ARTIOCV_FORMAT_GRAY, ARTIOCV_FORMAT_BGR, ARTIOCV_FORMAT_BGRA,
+    ARTIOCV_FORMAT_BGRX);
   Sizes: array[TCvPixels] of Integer = (1, 3, 4, 4);
-  { QRCodeEncoder::ECI_SHIFT_JIS }
-  ShiftJis = 20;
 
 { TCvCode }
 
@@ -125,7 +123,8 @@ end;
 
 { TCvImage }
 
-procedure Fail;
+{ Not Fail: that ends a constructor without an error. }
+procedure RaiseError;
 begin
   raise EOpenCV.Create('OpenCV: ' + string(artiocv_last_error()));
 end;
@@ -138,13 +137,7 @@ begin
     Stride := NativeInt(AWidth) * Sizes[Format];
   FHandle := artiocv_image_load(Pixels, AWidth, AHeight, Stride, Formats[Format]);
   if FHandle = nil then
-    Fail;
-end;
-
-constructor TCvImage.CreateHandle(AHandle: Pointer);
-begin
-  inherited Create;
-  FHandle := AHandle;
+    RaiseError;
 end;
 
 destructor TCvImage.Destroy;
@@ -157,7 +150,7 @@ end;
 procedure TCvImage.Check(Code: Integer);
 begin
   if Code <> 0 then
-    Fail;
+    RaiseError;
 end;
 
 function TCvImage.Copy: TCvImage;
@@ -166,8 +159,9 @@ var
 begin
   Other := artiocv_image_copy(FHandle);
   if Other = nil then
-    Fail;
-  Result := TCvImage.CreateHandle(Other);
+    RaiseError;
+  Result := TCvImage(TCvImage.NewInstance);
+  Result.FHandle := Other;
 end;
 
 function TCvImage.GetWidth: Integer;
@@ -293,7 +287,7 @@ end;
 
 function TCvImage.FindQRCodes: TArray<TCvCode>;
 var
-  I, J, Size, Encoding: Integer;
+  I, J, Size, Utf8: Integer;
   Codes: Pointer;
   Bytes: PAnsiChar;
   Places: array[0..7] of Single;
@@ -301,7 +295,7 @@ begin
   Result := nil;
   Codes := artiocv_qr_find(FHandle);
   if Codes = nil then
-    Fail;
+    RaiseError;
   try
     SetLength(Result, artiocv_codes_count(Codes));
     for I := 0 to High(Result) do
@@ -312,11 +306,11 @@ begin
         Result[I].Corners[J].X := Places[J * 2];
         Result[I].Corners[J].Y := Places[J * 2 + 1];
       end;
-      Bytes := artiocv_codes_text(Codes, I, Size, Encoding);
+      Bytes := artiocv_codes_text(Codes, I, Size, Utf8);
       if (Bytes = nil) or (Size <= 0) then Continue;
       SetLength(Result[I].Data, Size);
       Move(Bytes^, Result[I].Data[0], Size);
-      if Encoding <> ShiftJis then
+      if Utf8 <> 0 then
         SetString(Result[I].Text, Bytes, Size);
     end;
   finally

@@ -3,6 +3,7 @@
 Usage: python3 -I scripts/collect-notices.py <sources of OpenCV> <module>...
 Writes each different notice once, with the files that carry it.
 """
+import io
 import pathlib
 import re
 import sys
@@ -47,5 +48,5 @@ def main(root, modules):
         print()
 
 
-sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="\n")
 main(pathlib.Path(sys.argv[1]), sys.argv[2:])

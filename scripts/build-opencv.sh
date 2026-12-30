@@ -117,7 +117,8 @@ case $PLATFORM in
     ;;
   win64)
     # shellcheck disable=SC2086
-    $CXX -shared "$@" -Wl,--start-group $ARCHIVES -Wl,--end-group -static -Wl,--gc-sections -Wl,--exclude-all-symbols
+    $CXX -shared "$@" -Wl,--start-group $ARCHIVES -Wl,--end-group -lole32 -static \
+      -Wl,--gc-sections -Wl,--exclude-all-symbols
     x86_64-w64-mingw32-strip --strip-unneeded "result/$LIBRARY"
     ;;
 esac

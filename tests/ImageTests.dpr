@@ -139,6 +139,21 @@ begin
   Check(Name, Good, Format('%.8x instead of %.8x', [Found, Wanted]));
 end;
 
+{ How far the darkest and the brightest are apart }
+function RangeOf(Image: TCvImage): Integer;
+var
+  Value, Low, High: Byte;
+begin
+  Low := 255;
+  High := 0;
+  for Value in Image.Store(cpGray) do
+  begin
+    Low := Min(Low, Value);
+    High := Max(High, Value);
+  end;
+  Result := High - Low;
+end;
+
 procedure TestPixels;
 const
   { Two rows of two pixels in blue, green, red, with a gap of two bytes }
@@ -220,7 +235,7 @@ begin
   Image := TCvImage.Create(@Pixels, 10, 10, cpBGRA);
   Image.Blur(cbGaussian, 2);
   Check('blurred alpha', InRange(PixelOf(Image, 4, 5) shr 24, 100, 230));
-  Check('no color of transparent pixels', PixelOf(Image, 4, 5) and $FFFFFF = $FF0000, IntToHex(PixelOf(Image, 4, 5), 8));
+  Check('no color of transparent pixels', PixelOf(Image, 4, 5) and $FFFFFF = $FF0000);
   Image.Resize(5, 5);
   Check('resized with alpha', Image.HasAlpha and (PixelOf(Image, 2, 2) and $FFFFFF = $FF0000));
   Image.Free;
@@ -260,9 +275,11 @@ begin
   CheckPixel('and back', Image, 20, 20, $FFFFFFFF);
   Image.Free;
 
-  Image := Halves(64, 64, 32, 120, 130);
+  Image := LoadPgm('korean.pgm');
+  Image.Adjust(0, 0.2);
+  Check('weak contrast', RangeOf(Image) < 60, IntToStr(RangeOf(Image)));
   Image.Equalize(4);
-  Check('equalized', PixelOf(Image, 63, 32) and 255 - PixelOf(Image, 0, 32) and 255 > 12);
+  Check('equalized', RangeOf(Image) > 100, IntToStr(RangeOf(Image)));
   Image.Free;
   Image := Plain(64, 64, $FF3060C0);
   Image.Equalize;
@@ -446,7 +463,9 @@ begin
   end;
   CheckText('version', '5.1.0', OpenCVVersion);
   Check('build information', Pos('General configuration for OpenCV', OpenCVBuildInformation) > 0);
+  CheckText('division by zero after opening', DivisionAtStart, Division);
   TestPixels;
+  CheckText('division by zero after a call', DivisionAtStart, Division);
   TestFilters;
   TestCodes;
   TestErrors;
