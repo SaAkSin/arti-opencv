@@ -8,6 +8,37 @@
   ],
   "compiler": "3.2.4",
   "studio": "0.2.2",
+  "libraries": [
+    {
+      "name": "opencv",
+      "unit": "ArtiOpenCV.Lib",
+      "license": "Apache-2.0",
+      "files": {
+        "macos-arm64": {
+          "version": "5.1.0",
+          "system": "11.0",
+          "url": "https://github.com/SaAkSin/arti-opencv/releases/download/opencv-5.1.0-1/macos-arm64.tar.gz",
+          "hash": "sha256:ea6ecbc0eb8495de9dc13697be5298bcc7ab9075a44de6ecad2d5d3f890392b1"
+        },
+        "macos-x64": {
+          "version": "5.1.0",
+          "system": "11.0",
+          "url": "https://github.com/SaAkSin/arti-opencv/releases/download/opencv-5.1.0-1/macos-x64.tar.gz",
+          "hash": "sha256:f40332b602e1e8b2b73d3073433cc3aa763158340a957dd3faab582c3792126d"
+        },
+        "linux64": {
+          "version": "5.1.0",
+          "url": "https://github.com/SaAkSin/arti-opencv/releases/download/opencv-5.1.0-1/linux64.tar.gz",
+          "hash": "sha256:d0af1cc963d3c73b6e93cd3ce1271124ec8d4fe761e55226c556e70ea5de7fd9"
+        },
+        "win64": {
+          "version": "5.1.0",
+          "url": "https://github.com/SaAkSin/arti-opencv/releases/download/opencv-5.1.0-1/win64.tar.gz",
+          "hash": "sha256:4279f9c66fdc052b72c08089836381d3fc1ae724c901e97422fe84efc029b273"
+        }
+      }
+    }
+  ],
   "units": [
     "src"
   ],

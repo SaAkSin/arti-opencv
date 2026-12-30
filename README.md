@@ -7,7 +7,7 @@
 
 프로젝트 폴더에서 `arti add saaksin/arti-opencv`를 실행합니다. 저장소를 직접 받았다면 아띠 스튜디오의 **Component > Install Packages...**에서 **Add File...**을 누르고 `packages/ArtiOpenCVComponents.dpk`를 고릅니다.
 
-OpenCV는 따로 설치하지 않습니다. 아띠 스튜디오 0.2.2 이상에서 이 컴포넌트를 쓰는 프로그램을 빌드하면 라이브러리가 함께 들어갑니다. IDE 밖에서 컴파일했으면 `arti bundle <프로그램>`을 실행합니다.
+OpenCV는 따로 설치하지 않습니다. 아띠 스튜디오 0.2.2 이상에서 이 컴포넌트를 쓰는 프로그램을 빌드하면 라이브러리가 함께 들어갑니다. IDE 밖에서 컴파일했으면 `arti bundle <프로그램>`을 실행합니다. 받는 크기는 3~9MB, 앱에서 차지하는 크기는 Mac에서 6~12MB, 리눅스와 윈도우즈에서 18~22MB입니다.
 
 ## 사용 예
 
